@@ -2,7 +2,7 @@
 """Mutation self-proof: prove the tests really catch regressions, not always green.
 
 A phase: run pytest as-is, all must pass.
-B phase: inject 6 mutants one at a time (each changes one line, restore
+B phase: inject 7 mutants one at a time (each changes one line, restore
 immediately after and verify SHA256):
   M1 upsert-append: repeat submit appends instead of replacing, expect
      test_repeat_submit_keeps_only_latest to fail;
@@ -19,6 +19,10 @@ immediately after and verify SHA256):
   M6 http-error-dict: the route returns the error dict with HTTP 200
      instead of raising HTTPException, expect
      test_http_correction_without_comment_returns_422 to fail.
+  M11 production-identity-from-header: the production identity source
+     reads the forgeable X-Auth-User-Id header instead of the trusted
+     middleware state, expect
+     test_production_identity_ignores_forged_header to fail.
 C phase: run pytest again, all must pass.
 Any phase not matching expectations exits 1; all matching prints
 MUTATION CHECK: PASS.
@@ -78,6 +82,13 @@ MUTANTS = [
         '            raise HTTPException(status_code=exc.status, detail=exc.message)',
         '            return {"code": exc.status, "message": exc.message, "data": None}  # MUTATED: error returned with HTTP 200',
         ["tests/test_http_status.py::test_http_correction_without_comment_returns_422"],
+    ),
+    (
+        "M11-production-identity-from-header",
+        APP,
+        '    user_id = getattr(getattr(request, "state", None), "authenticated_user_id", None)',
+        '    user_id = request.headers.get("X-Auth-User-Id")  # MUTATED: production identity trusts forged header',
+        ["tests/test_auth_stub.py::test_production_identity_ignores_forged_header"],
     ),
 ]
 

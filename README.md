@@ -23,6 +23,22 @@ ClawHunt #1961 (S3-KB-026) sample repository: answer feedback API
   session in production). A `user_id` inside the JSON payload is never
   trusted: if present it must equal the header identity (else 403);
   no header means 401.
+
+## Auth stub boundary (second rework, GPT verdict round 2, M11)
+
+- `X-Auth-User-Id` is ONLY a sample auth stub
+  (`extract_sample_auth_user_id` in `src/app.py`): it reads the header
+  verbatim and performs no verification, so anyone can forge the header
+  and impersonate any user inside the sample. The stub does not claim
+  to prevent forgery, and it must never ship to production.
+- Formal implementation: a trusted auth middleware (session middleware
+  / JWT verification middleware) verifies credentials and injects the
+  authenticated identity as `request.state.authenticated_user_id`;
+  `production_identity_from_middleware` in `src/app.py` is that
+  explicit integration point. It reads only the middleware value and
+  never any client-supplied header; without middleware identity it is
+  401. Production replaces the stub with this function at the route
+  (see the comment in the `feedback` route in `src/app.py`).
 - `cited_n` is 1-based into the answer's cited-chunk list
   (`ANSWER_CITATIONS` in `src/fixtures.py`); the stored
   `cited_chunk_id` is always resolved from `cited_n`. A
@@ -62,7 +78,9 @@ python scripts/mutation_check.py <pytest interpreter>
   function `post_feedback` is exposed, with identical envelope
 - `src/fixtures.py` — fictional answers, docs, owners and cited chunks
 - `tests/test_feedback.py` — 25 tests covering all three acceptance criteria
-- `tests/test_http_status.py` — 7 TestClient tests asserting real HTTP statuses
+- `tests/test_http_status.py` — 8 TestClient tests asserting real HTTP statuses
+- `tests/test_auth_stub.py` — 4 tests locking the M11 stub boundary
+  (stub is forgeable; production trusts middleware only)
 - `scripts/demo_evidence.py` — prints both useful-rate scenes, the
   repeat-correction dedup and the HTTP spot checks used in the evidence file
 - `docs/openapi-feedback.yaml` — OpenAPI fragment for the endpoint

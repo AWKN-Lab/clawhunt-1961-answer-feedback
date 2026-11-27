@@ -87,6 +87,21 @@ def test_http_arbitrary_chunk_returns_422(client):
     assert app_module.STORE.corrections == []
 
 
+def test_http_forged_header_impersonates_in_sample(client):
+    # M11 boundary, honest disclosure: the sample auth stub trusts the
+    # header verbatim, so a forged X-Auth-User-Id: u2 is recorded as
+    # u2. The stub does NOT prevent impersonation; that is exactly why
+    # production must replace it with the trusted middleware
+    # (production_identity_from_middleware), never ship the stub.
+    resp = client.post(
+        "/api/kb/answers/ans-1/feedback",
+        json={"type": "useful"},
+        headers={"X-Auth-User-Id": "u2"},
+    )
+    assert resp.status_code == 200
+    assert app_module.STORE.feedback[("u2", "ans-1")]["user_id"] == "u2"
+
+
 def test_http_repeat_correction_keeps_one_record(client):
     for comment in ("first version", "second version"):
         resp = client.post(

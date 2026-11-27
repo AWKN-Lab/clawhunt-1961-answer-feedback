@@ -30,6 +30,16 @@ Rework fixes (GPT verdict 2026-11-28, M4-M7):
   a correction with another feedback type retracts its record, the same
   way overwriting not_useful retracts its knowledge gap.
 
+Second rework (GPT verdict round 2, 2026-11-28, M11):
+- The 401/403 checks below are sample-level only: they compare the
+  payload user_id against whatever identity the caller of
+  submit_feedback passes in. In the sample that identity comes from
+  the X-Auth-User-Id stub in app.py (extract_sample_auth_user_id),
+  which performs no verification and is forgeable. The stub does NOT
+  claim to prevent impersonation. Production must replace the stub
+  with the trusted middleware integration point
+  (production_identity_from_middleware in app.py).
+
 This module is pure stdlib so the sample runs without installing FastAPI.
 The FastAPI wiring lives in app.py and reuses these exact functions.
 """

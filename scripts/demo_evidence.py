@@ -6,6 +6,9 @@ Prints, with datasets spelled out:
   Scene B (unit-test scene):  doc-a useful rate 3/4 = 0.75
   M7 repeat correction: two submits keep exactly one record
   M4/M5/M6 HTTP spot checks via TestClient (real status codes)
+  M11 stub boundary: a forged header impersonates in the sample;
+      the production function ignores the header and trusts only
+      the middleware-injected identity
 Usage: python3 scripts/demo_evidence.py
 """
 
@@ -89,11 +92,40 @@ def http_spot_checks() -> None:
               f"{app_module.STORE.corrections[0]['assignee']}")
 
 
+def stub_boundary() -> None:
+    from types import SimpleNamespace
+
+    from src.app import extract_sample_auth_user_id, production_identity_from_middleware
+    from src.feedback import FeedbackError
+
+    # Sample stub: verbatim, no verification -> forged header u2 is
+    # taken as u2. The stub does not prevent impersonation.
+    print(f"sample stub, header u2 -> {extract_sample_auth_user_id('u2')!r} (forgeable, test-only)")
+
+    class FakeRequest:
+        def __init__(self, state_user=None, headers=None):
+            self.state = SimpleNamespace()
+            if state_user is not None:
+                self.state.authenticated_user_id = state_user
+            self.headers = dict(headers or {})
+
+    # Production function: forged header u2 ignored, middleware u1 wins.
+    req = FakeRequest(state_user="u1", headers={"X-Auth-User-Id": "u2"})
+    print(f"production, middleware u1 + forged header u2 -> "
+          f"{production_identity_from_middleware(req)!r} (header ignored)")
+    # No middleware identity -> 401 even with a header present.
+    try:
+        production_identity_from_middleware(FakeRequest(headers={"X-Auth-User-Id": "u1"}))
+    except FeedbackError as exc:
+        print(f"production, no middleware identity -> {exc.status}")
+
+
 def main() -> int:
     scene_a()
     scene_b()
     repeat_correction()
     http_spot_checks()
+    stub_boundary()
     return 0
 
 
