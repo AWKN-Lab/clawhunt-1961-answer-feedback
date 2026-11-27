@@ -1,0 +1,75 @@
+openapi: 3.0.3
+info:
+  title: Answer Feedback API
+  version: 0.1.0
+paths:
+  /api/kb/answers/{answer_id}/feedback:
+    post:
+      summary: Submit feedback for one answer
+      parameters:
+        - name: answer_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - type
+              properties:
+                type:
+                  type: string
+                  enum: [useful, not_useful, correction]
+                comment:
+                  type: string
+                  description: Required when type is correction
+                cited_n:
+                  type: integer
+                  description: Index of the cited chunk, 1-based
+      responses:
+        '200':
+          description: Feedback stored (latest row wins per user and answer)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      user_id:
+                        type: string
+                      answer_id:
+                        type: string
+                      type:
+                        type: string
+                      comment:
+                        type: string
+                      cited_chunk_id:
+                        type: string
+        '422':
+          description: correction without comment, or invalid type
+  /api/kb/gaps:
+    get:
+      summary: Knowledge gap list fed by not_useful feedback (S3-KB-025)
+      responses:
+        '200':
+          description: Gap list
+  /api/kb/docs/useful-rate:
+    get:
+      summary: Per-document useful rate for the admin page
+      responses:
+        '200':
+          description: "{doc_id: {useful, total, rate}}"
