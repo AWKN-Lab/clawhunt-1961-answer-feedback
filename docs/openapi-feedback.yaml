@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Answer Feedback API
-  version: 0.1.0
+  version: 0.2.0
 paths:
   /api/kb/answers/{answer_id}/feedback:
     post:
@@ -10,6 +10,12 @@ paths:
         - name: answer_id
           in: path
           required: true
+          schema:
+            type: string
+        - name: X-Auth-User-Id
+          in: header
+          required: true
+          description: Authenticated identity (from the session, not the payload)
           schema:
             type: string
       requestBody:
@@ -29,7 +35,23 @@ paths:
                   description: Required when type is correction
                 cited_n:
                   type: integer
-                  description: Index of the cited chunk, 1-based
+                  description: >
+                    1-based index into the answer's cited-chunk list.
+                    Required when type is correction; the stored
+                    cited_chunk_id is resolved from cited_n.
+                cited_chunk_id:
+                  type: string
+                  description: >
+                    Optional; when present it must equal the chunk
+                    resolved from cited_n (or, without cited_n, be a
+                    chunk actually cited by this answer). Never trusted
+                    on its own.
+                user_id:
+                  type: string
+                  description: >
+                    Optional; when present it must equal the
+                    X-Auth-User-Id header, otherwise 403. Never used
+                    as the identity.
       responses:
         '200':
           description: Feedback stored (latest row wins per user and answer)
@@ -59,8 +81,15 @@ paths:
                         type: string
                       cited_chunk_id:
                         type: string
+        '401':
+          description: Missing X-Auth-User-Id header
+        '403':
+          description: user_id in payload does not match the authenticated identity
         '422':
-          description: correction without comment, or invalid type
+          description: >
+            correction without comment, correction without cited_n,
+            cited_n out of range or not an integer, cited_chunk_id
+            not matching cited_n, or invalid type
   /api/kb/gaps:
     get:
       summary: Knowledge gap list fed by not_useful feedback (S3-KB-025)

@@ -10,10 +10,37 @@ ClawHunt #1961 (S3-KB-026) sample repository: answer feedback API
 
 - One feedback per (user, answer); a repeat submit overwrites the old row.
 - `not_useful` writes into the knowledge gap list (S3-KB-025).
-- `correction` requires `comment` (else 422), creates a `kb_correction`
-  record (answer_id, cited_chunk_id, content, status open, assignee) and
-  assigns it to the owner of the cited document.
+- `correction` requires `comment` (else 422) and `cited_n` (else 422),
+  creates a `kb_correction` record (answer_id, cited_chunk_id, content,
+  status open, assignee) and assigns it to the owner of the cited
+  document. A repeat correction for the same (user, answer) overwrites
+  the old record instead of appending a new one.
 - Useful rate is aggregated per document for the admin page.
+
+## Auth and cited chunks (rework, GPT verdict 2026-11-28)
+
+- Identity comes from the `X-Auth-User-Id` header (the authenticated
+  session in production). A `user_id` inside the JSON payload is never
+  trusted: if present it must equal the header identity (else 403);
+  no header means 401.
+- `cited_n` is 1-based into the answer's cited-chunk list
+  (`ANSWER_CITATIONS` in `src/fixtures.py`); the stored
+  `cited_chunk_id` is always resolved from `cited_n`. A
+  caller-supplied `cited_chunk_id` must match the resolution (else
+  422); a bare chunk id with no `cited_n` is only accepted when it is
+  actually cited by this answer. The correction assignee is derived
+  from the resolved chunk's document, never from a caller-supplied
+  owner.
+- Errors raise real HTTP statuses through FastAPI `HTTPException`
+  (422 / 401 / 403), never an error dict with HTTP 200. The pure
+  function `post_feedback` raises `FeedbackError` with the same status.
+
+## Useful-rate scenes (two datasets, no contradiction)
+
+- Scene A (acceptance demo, `scripts/demo_evidence.py`): u1/u2 mark
+  ans-1 useful, u3/u4 mark ans-2 not_useful; doc-a is 2/4 = 0.5.
+- Scene B (unit test `test_useful_rate_by_doc`): u1/u2/u3 mark ans-1
+  useful, u4 marks ans-2 not_useful; doc-a is 3/4 = 0.75.
 
 ## Run
 
@@ -33,8 +60,11 @@ python scripts/mutation_check.py <pytest interpreter>
 - `src/feedback.py` — core logic (stdlib only, no FastAPI needed)
 - `src/app.py` — FastAPI wiring; without fastapi installed only the pure
   function `post_feedback` is exposed, with identical envelope
-- `src/fixtures.py` — fictional answers, docs and owners
-- `tests/test_feedback.py` — 12 tests covering all three acceptance criteria
+- `src/fixtures.py` — fictional answers, docs, owners and cited chunks
+- `tests/test_feedback.py` — 25 tests covering all three acceptance criteria
+- `tests/test_http_status.py` — 7 TestClient tests asserting real HTTP statuses
+- `scripts/demo_evidence.py` — prints both useful-rate scenes, the
+  repeat-correction dedup and the HTTP spot checks used in the evidence file
 - `docs/openapi-feedback.yaml` — OpenAPI fragment for the endpoint
 - `data/fictional-dataset.json` — fictional dataset used by the tests
 - `evidence/ACCEPTANCE-EVIDENCE.md` — real test / mutation / output evidence

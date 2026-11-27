@@ -47,6 +47,21 @@ if [ -z "$TEST_PY" ]; then
 fi
 [ -n "$TEST_PY" ] || { echo "SELFTEST: FAIL (no test interpreter with pytest)"; exit 1; }
 
+# FastAPI + httpx are needed for the HTTP status tests (M6 fix); install
+# them when the picked interpreter lacks them.
+if ! "$TEST_PY" -c "import fastapi, httpx" 2>/dev/null; then
+  echo "fastapi/httpx missing for $TEST_PY; installing requirements..."
+  mkdir -p .tmp-pip
+  export TMPDIR="$PWD/.tmp-pip"
+  if [ -x .venv/bin/pip ]; then
+    .venv/bin/pip install -q --no-cache-dir -r requirements.txt || { echo "SELFTEST: FAIL (pip install)"; exit 1; }
+    TEST_PY=.venv/bin/python
+  else
+    "$TEST_PY" -m pip install -q --no-cache-dir -r requirements.txt || { echo "SELFTEST: FAIL (pip install)"; exit 1; }
+  fi
+  "$TEST_PY" -c "import fastapi, httpx" 2>/dev/null || { echo "SELFTEST: FAIL (fastapi/httpx still missing)"; exit 1; }
+fi
+
 echo "== 1/3 pytest =="
 "$TEST_PY" -m pytest -q tests/ || { echo "SELFTEST: FAIL (pytest)"; exit 1; }
 
